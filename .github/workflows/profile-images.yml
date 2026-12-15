@@ -1,0 +1,54 @@
+name: Profile images
+
+# プロフィールREADME用の画像（ヘビのアニメーション / 3Dコントリビューション）を生成し、
+# output ブランチへ置く。個人トークンは使わず、このリポジトリ限定の GITHUB_TOKEN だけで動かす。
+
+on:
+  schedule:
+    - cron: "17 15 * * *" # 毎日 00:17 JST
+  workflow_dispatch:
+
+# 外部PRでは起動しない（schedule / 手動のみ）。権限は画像を置くための contents: write のみ。
+permissions:
+  contents: write
+
+concurrency:
+  group: profile-images
+  cancel-in-progress: true
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # 第三者Actionはコミットハッシュで固定（タグの差し替えで別コードが動かないようにする）
+      - name: Snake animation
+        uses: Platane/snk@d8f6715049803e982ee5ff501b6b9b7d5deeb09b # v3.5.0
+        with:
+          github_user_name: ${{ github.repository_owner }}
+          outputs: |
+            dist/snake.svg
+            dist/snake-dark.svg?palette=github-dark
+
+      - name: 3D contribution graph
+        uses: yoshi389111/github-profile-3d-contrib@7d95e7d4cdc028dd1e1cbd957d65f35efb12ae39 # v0.9.3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          USERNAME: ${{ github.repository_owner }}
+
+      - name: Publish to output branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          cp dist/snake.svg dist/snake-dark.svg "$out/"
+          cp profile-3d-contrib/*.svg "$out/"
+          cd "$out"
+          git init -q -b output
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Update profile images"
+          git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" output
